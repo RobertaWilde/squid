@@ -1,0 +1,56 @@
+Cache-poisoning defense tests
+=============================
+
+These tests verify the shared-cache poisoning defenses controlled by the
+cache_poisoning_defenses squid.conf directive:
+
+  1. responses fetched with a forged Host header authority are refused
+     shared-cache storage;
+  2. responses carrying a malformed or forged Vary header field are refused
+     shared-cache storage;
+  3. responses containing CR/LF/NUL injection (response splitting) are
+     refused shared-cache storage;
+  4. well-formed responses keep caching normally, so the cache hit rate for
+     compliant traffic is unchanged;
+  5. the public cache key always binds the request Host authority and the
+     Vary marker.
+
+Files
+-----
+
+testCachePoisoningDefense.cc
+    Standalone C++ acceptance harness (no cppunit dependency) exercising the
+    CachePoisoningDefense storage checks and the store_key_md5 key binding
+    against parsed HttpReply/HttpRequest objects.
+
+lt_preloaded_stub.c
+    Empty libltdl preloaded-symbol table needed when linking the standalone
+    harness against the full Squid object set (the real binary gets this
+    from libtool).
+
+e2e_cache_poisoning.py
+    End-to-end test that starts a real built squid in front of a local
+    origin and asserts attack responses never become cache HITs while
+    normal responses do. Run with:
+
+      python3 e2e_cache_poisoning.py \
+          --squid /path/to/build/src/squid \
+          --workdir /tmp/cpd-e2e
+
+    Add --defenses off to verify compatibility mode restores the historical
+    caching behavior.
+
+Building the C++ harness
+------------------------
+
+The harness is intentionally not wired into automake: it links against the
+entire built Squid object set and is meant for developer/CI use after a
+normal build. From the build's src/ directory:
+
+  g++ $(AM_CXXFLAGS) -c ../test-suite/cache_poisoning/testCachePoisoningDefense.cc
+  gcc -DHAVE_CONFIG_H -I.. -I../libltdl -c \
+      ../test-suite/cache_poisoning/lt_preloaded_stub.c
+
+then link both objects with the same libraries as the squid binary
+(excluding main.o and unlinkd_daemon.o, using --allow-multiple-definition
+for the duplicated main symbol).

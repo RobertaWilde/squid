@@ -221,6 +221,8 @@ squid_SOURCES = \
 	BodyPipe.h \
 	CacheDigest.cc \
 	CacheDigest.h \
+	CachePoisoningDefense.cc \
+	CachePoisoningDefense.h \
 	CacheManager.h \
 	CachePeer.cc \
 	CachePeer.h \

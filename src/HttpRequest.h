@@ -167,6 +167,12 @@ public:
     /// The variant second-stage cache key. Generated from Vary header pattern for this request.
     SBuf vary_headers;
 
+    /// Raw Host header field authority as received from the client, before
+    /// any normalization (e.g. rewriting the Host field to the request-URI
+    /// authority). Empty when the request did not carry a Host field.
+    /// Used by the cache-poisoning defenses to detect forged Host values.
+    SBuf clientHostAuthority;
+
     char *peer_domain;      /* Configured peer forceddomain */
 
     String myportname; // Internal tag name= value from port this requests arrived in.

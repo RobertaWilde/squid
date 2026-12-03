@@ -12,6 +12,10 @@ AM_CPPFLAGS += -I$(srcdir)
 
 EXTRA_DIST = \
 	$(srcdir)/squidconf/* \
+	$(srcdir)/cache_poisoning/README \
+	$(srcdir)/cache_poisoning/testCachePoisoningDefense.cc \
+	$(srcdir)/cache_poisoning/lt_preloaded_stub.c \
+	$(srcdir)/cache_poisoning/e2e_cache_poisoning.py \
 	test-functionality.sh \
 	test-sources.sh \
 	test-squid-conf.sh \

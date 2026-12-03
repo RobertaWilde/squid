@@ -13,6 +13,42 @@
 #include "md5.h"
 #include "store_key_md5.h"
 
+namespace {
+
+// A fixed domain-separation prefix prevents an attacker from making a
+// crafted URL collide with the key material contributed by the request
+// Host authority or by the Vary marker below.
+const char KeyHostPrefix[] = "|squid-host:";
+const char KeyVaryPrefix[] = "|squid-vary:";
+
+/// Returns the request Host header field authority in lower case, or an
+/// empty SBuf when the request carries no Host field (e.g. HTTP/1.0).
+/// The Host authority is an explicit, attacker-controlled request component
+/// and must therefore be part of the shared cache key, independently of the
+/// (rewriteable) request URI.
+SBuf
+requestHostKeyMaterial(const HttpRequest &request)
+{
+    // Use the raw client-supplied Host authority when available so two
+    // requests sharing a normalized URI but carrying different Host fields
+    // never collide on the same public cache key.
+    if (!request.clientHostAuthority.isEmpty()) {
+        SBuf authority(request.clientHostAuthority);
+        authority.toLower();
+        return authority;
+    }
+
+    const char *host = request.header.getStr(Http::HdrType::HOST);
+    if (!host)
+        return SBuf();
+
+    SBuf authority(host);
+    authority.toLower();
+    return authority;
+}
+
+} // anonymous namespace
+
 const char *
 storeKeyText(const cache_key *key)
 {
@@ -118,6 +154,7 @@ storeKeyPublicByRequestMethod(HttpRequest * request, const HttpRequestMethod& me
     static cache_key digest[SQUID_MD5_DIGEST_LENGTH];
     unsigned char m = (unsigned char) method.id();
     const SBuf url = request->storeId(); /* returns the right storeID\URL for the MD5 calc */
+    const SBuf host = requestHostKeyMaterial(*request);
     SquidMD5_CTX M;
     SquidMD5Init(&M);
     SquidMD5Update(&M, &m, sizeof(m));
@@ -125,7 +162,15 @@ storeKeyPublicByRequestMethod(HttpRequest * request, const HttpRequestMethod& me
     if (keyScope)
         SquidMD5Update(&M, &keyScope, sizeof(keyScope));
 
+    // Cache-poisoning defense: the request Host authority MUST participate in
+    // the public cache key, even when a store_id rewriter changes the URL.
+    // Always feed the prefixed length so that absence of a Host field is
+    // distinguishable from a Host field that merely happens to be empty.
+    SquidMD5Update(&M, (unsigned char *) KeyHostPrefix, sizeof(KeyHostPrefix) - 1);
+    SquidMD5Update(&M, (unsigned char *) host.rawContent(), host.length());
+
     if (!request->vary_headers.isEmpty()) {
+        SquidMD5Update(&M, (unsigned char *) KeyVaryPrefix, sizeof(KeyVaryPrefix) - 1);
         SquidMD5Update(&M, request->vary_headers.rawContent(), request->vary_headers.length());
         debugs(20, 3, "updating public key by vary headers: " << request->vary_headers << " for: " << url);
     }

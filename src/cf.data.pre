@@ -7310,6 +7310,40 @@ DOC_START
 	or response to be rejected.
 DOC_END
 
+NAME: cache_poisoning_defenses
+COMMENT: (on|off)
+TYPE: onoff
+LOC: Config.onoff.cache_poisoning_defenses
+DEFAULT: on
+DOC_START
+	Protect the shared cache from web-cache poisoning attacks.
+
+	When enabled (the default), Squid verifies every response before
+	allowing it into the shared cache:
+
+	  - the request Host header field authority must match the request
+	    URI authority, so a response fetched via a forged Host header
+	    can never be stored under another host's cache key;
+
+	  - the response Vary header field must be a single, well-formed
+	    list of unique field names with no CR/LF/NUL bytes, so an
+	    attacker cannot steer variant cache keys with a forged Vary;
+
+	  - response header fields must not contain bare CR, LF or NUL
+	    bytes, blocking response-splitting payloads from entering
+	    the cache and being replayed to other clients.
+
+	A response that fails any of these checks is still delivered to
+	the client that requested it, but is refused shared-cache storage
+	(and thus cannot be served as a cache hit to anybody else).
+	Legitimate, well-formed traffic is unaffected, so cache hit rates
+	do not change for compliant responses.
+
+	Set to "off" only when interoperating with an origin server that
+	relies on non-compliant header formatting; doing so re-enables the
+	historical (pre-hardening) caching behavior.
+DOC_END
+
 NAME: collapsed_forwarding
 COMMENT: (on|off)
 TYPE: onoff

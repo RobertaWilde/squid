@@ -185,8 +185,13 @@ Http::One::Server::buildHttpRequest(Http::StreamPointer &context)
     // some code still uses Host directly so normalize it using the previously
     // sanitized URL authority value.
     // For now preserve the case where Host is completely absent. That matters.
-    if (request->header.has(Http::HdrType::HOST))
+    if (request->header.has(Http::HdrType::HOST)) {
+        // Remember the raw client-supplied authority for the cache-poisoning
+        // defenses before it is normalized to the request-URI authority.
+        if (const char *rawHost = request->header.getStr(Http::HdrType::HOST))
+            request->clientHostAuthority = SBuf(rawHost);
         request->header.updateOrAddStr(Http::HdrType::HOST, request->url.authority());
+    }
 
     // TODO: We fill request notes here until we find a way to verify whether
     // no ACL checking is performed before ClientHttpRequest::doCallouts().

@@ -20,6 +20,7 @@
 #include "base/Raw.h"
 #include "base/TextException.h"
 #include "base64.h"
+#include "CachePoisoningDefense.h"
 #include "CachePeer.h"
 #include "client_side.h"
 #include "comm/Connection.h"
@@ -955,12 +956,33 @@ HttpStateData::haveParsedReplyHeaders()
     if (neighbors_do_private_keys && !sawDateGoBack)
         httpMaybeRemovePublic(entry, rep->sline.status());
 
+    // Cache-poisoning defenses: refuse shared-cache storage for responses
+    // whose Host authority, Vary field, or header framing cannot be trusted.
+    // The response is still forwarded to the waiting client; only caching
+    // and cross-client sharing are disabled, so compliant traffic keeps its
+    // normal cache hit rate.
+    CachePoisoningDefense::RejectReason poisoningReason =
+        CachePoisoningDefense::RejectReason::none;
+    if (Config.onoff.cache_poisoning_defenses) {
+        poisoningReason = CachePoisoningDefense::scanResponse(*request, *rep);
+        if (poisoningReason != CachePoisoningDefense::RejectReason::none) {
+            debugs(11, DBG_IMPORTANT, "SECURITY: refusing to cache response for "
+                   << entry->url() << ": " <<
+                   CachePoisoningDefense::RejectReasonDescription(poisoningReason));
+            request->flags.cachable.veto();
+            entry->makePrivate(false);
+            if (Http::IsReforwardableStatus(rep->sline.status()))
+                EBIT_SET(entry->flags, ENTRY_FWD_HDR_WAIT);
+        }
+    }
+
     bool varyFailure = false;
-    if (rep->header.has(Http::HdrType::VARY)
+    if (poisoningReason == CachePoisoningDefense::RejectReason::none &&
+            (rep->header.has(Http::HdrType::VARY)
 #if X_ACCELERATOR_VARY
             || rep->header.has(Http::HdrType::HDR_X_ACCELERATOR_VARY)
 #endif
-       ) {
+       )) {
         const SBuf vary(httpMakeVaryMark(request.getRaw(), rep));
 
         if (vary.isEmpty()) {
@@ -981,7 +1003,7 @@ HttpStateData::haveParsedReplyHeaders()
         }
     }
 
-    if (!varyFailure) {
+    if (!varyFailure && poisoningReason == CachePoisoningDefense::RejectReason::none) {
         /*
          * If its not a reply that we will re-forward, then
          * allow the client to get it.
