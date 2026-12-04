@@ -26,6 +26,7 @@
 #include "comm/ConnOpener.h"
 #include "comm/Loops.h"
 #include "CommCalls.h"
+#include "ConnectTargetAccess.h"
 #include "errorpage.h"
 #include "event.h"
 #include "fd.h"
@@ -359,6 +360,23 @@ FwdState::Start(const Comm::ConnectionPointer &clientConn, StoreEntry *entry, Ht
                 page_id = ERR_FORWARDING_DENIED;
 
             const auto anErr = new ErrorState(page_id, Http::scForbidden, request, al);
+            errorAppendEntry(entry, anErr); // frees anErr
+            return;
+        }
+    }
+
+    if (Config.connectTargetAccess && request->method == Http::METHOD_CONNECT &&
+            !request->flags.internal && !request->client_addr.isNoAddr()) {
+        const auto targetAccess = Config.connectTargetAccess->check(request, al);
+        if (!targetAccess.allowed) {
+            debugs(17, 3, "CONNECT target denied: " << targetAccess.detail);
+            if (al) {
+                al->cache.code.update(LOG_TCP_DENIED);
+                al->http.code = Http::scForbidden;
+            }
+
+            const auto anErr = new ErrorState(ERR_ACCESS_DENIED, Http::scForbidden, request, al);
+            anErr->detailError(targetAccess.detail);
             errorAppendEntry(entry, anErr); // frees anErr
             return;
         }

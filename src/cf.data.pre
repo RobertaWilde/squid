@@ -2053,6 +2053,58 @@ DOC_START
 	If not set then only http_access is used.
 DOC_END
 
+NAME: connect_target_access
+TYPE: connect_target_access
+LOC: Config.connectTargetAccess
+DEFAULT: none
+DEFAULT_DOC: No CONNECT target restrictions beyond other access controls.
+DOC_START
+	Controls which CONNECT tunnel destinations Squid may establish.
+
+	connect_target_access allow|deny aclname ... to host:port ...
+
+	Each directive line is one rule. The rule matches when its target host and
+	port match the final CONNECT destination and all listed source ACLs match.
+	Rules are evaluated in configuration order; the action of the first matching
+	rule wins. If no rule matches, the CONNECT target is denied.
+
+	The CONNECT target is checked after URL rewriting/redirection and immediately
+	before Squid establishes the tunnel. A redirector or adaptation service
+	cannot replace an allowed target with a different host or port.
+
+	Targets must include an explicit port or an inclusive port range:
+
+		example.com:443
+		192.168.10.10:443
+		[2001:db8::1]:443
+		api.example.com:443-8443
+
+	Host names are matched case-insensitively. A leading dot matches the named
+	domain and all of its subdomains (for example, `.example.com` matches
+	example.com and www.example.com). An IPv4 or IPv6 address target matches
+	only that address. Ports must be in the 1-65535 range.
+
+	Source ACLs use the same names and semantics as other Squid ACLs and must
+	already be defined. Prefixing an ACL name with `!` negates it. Source ACLs
+	that require an asynchronous lookup cannot authorize a target.
+
+	This check is supplemental to `http_access`; existing http_access and
+	adapted_http_access rules continue to apply.
+
+	Denied targets are logged as TCP_DENIED with HTTP status 403. The rejection
+	reason is available in access.log through the `%err_detail` logformat field
+	and in cache.log as a CONNECT_TARGET_DENIED message.
+
+	Example:
+
+		acl branch_net src 10.10.0.0/16
+		connect_target_access allow branch_net to portal.example.com:443
+		connect_target_access deny all to internal.example.com:22
+
+	NOTE: If this directive is present, a CONNECT target that matches no rule
+	is denied even if http_access allowed it.
+DOC_END
+
 NAME: http_reply_access
 TYPE: acl_access
 LOC: Config.accessList.reply

@@ -24,6 +24,7 @@
 #include "comm/ConnOpener.h"
 #include "comm/Read.h"
 #include "comm/Write.h"
+#include "ConnectTargetAccess.h"
 #include "errorpage.h"
 #include "fd.h"
 #include "fde.h"
@@ -1286,6 +1287,21 @@ tunnelStart(ClientHttpRequest * http)
             http->updateLoggingTags(LOG_TCP_TUNNEL);
             err = new ErrorState(ERR_FORWARDING_DENIED, Http::scForbidden, request, http->al);
             http->al->http.code = Http::scForbidden;
+            errorSend(http->getConn()->clientConnection, err);
+            return;
+        }
+    }
+
+    if (Config.connectTargetAccess && request->method == Http::METHOD_CONNECT &&
+            !request->flags.internal && !request->client_addr.isNoAddr()) {
+        const auto targetAccess = Config.connectTargetAccess->check(request, http->al);
+        if (!targetAccess.allowed) {
+            debugs(26, 4, "CONNECT target denied: " << targetAccess.detail);
+            http->updateLoggingTags(LOG_TCP_DENIED);
+            http->al->http.code = Http::scForbidden;
+
+            err = new ErrorState(ERR_ACCESS_DENIED, Http::scForbidden, request, http->al);
+            err->detailError(targetAccess.detail);
             errorSend(http->getConn()->clientConnection, err);
             return;
         }

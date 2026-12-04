@@ -49,6 +49,7 @@ delay_pool_rates	delay_class
 client_delay_pool_access	acl
 client_delay_pool_count
 client_delay_pool_rates
+connect_target_access	acl
 response_delay_pool_access	acl
 response_delay_pool_parameters
 denyinfo		acl

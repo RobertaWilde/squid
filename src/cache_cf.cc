@@ -32,6 +32,7 @@
 #include "compat/socket.h"
 #include "ConfigOption.h"
 #include "ConfigParser.h"
+#include "ConnectTargetAccess.h"
 #include "CpuAffinityMap.h"
 #include "debug/Messages.h"
 #include "DiskIO/DiskIOModule.h"

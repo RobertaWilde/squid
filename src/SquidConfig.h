@@ -45,6 +45,7 @@ class ActionPasswordList;
 } // namespace Mgr
 
 class CachePeers;
+class ConnectTargetAccess;
 class CustomLog;
 class CpuAffinityMap;
 class DebugMessages;
@@ -406,6 +407,9 @@ public:
         acl_access *collapsedForwardingAccess;
     } accessList;
     AclDenyInfoList *denyInfoList;
+
+    /// CONNECT target host/port allowlist rules; nil unless configured.
+    ConnectTargetAccess *connectTargetAccess = nullptr;
 
     struct {
         size_t list_width;
