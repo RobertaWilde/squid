@@ -50,6 +50,7 @@
 #include "MemObject.h"
 #include "Parsing.h"
 #include "proxyp/Header.h"
+#include "security/CredentialForwardingGuard.h"
 #include "redirect.h"
 #include "rfc1738.h"
 #include "sbuf/StringConvert.h"
@@ -119,6 +120,18 @@ ClientRequestContext::ClientRequestContext(ClientHttpRequest *anHttp) :
 }
 
 CBDATA_CLASS_INIT(ClientHttpRequest);
+
+static CredentialForwarding::Authority
+credentialForwardAuthority(const HttpRequest &request)
+{
+    std::uint16_t port = 0;
+    if (const auto explicitPort = request.url.port())
+        port = *explicitPort;
+    else if (const auto defaultPort = request.url.getScheme().defaultPort())
+        port = *defaultPort;
+    return CredentialForwarding::Authority(request.url.host(), port,
+                                           request.url.getScheme() == AnyP::PROTO_HTTPS);
+}
 
 ClientHttpRequest::ClientHttpRequest(ConnStateData * aConn) :
 #if USE_ADAPTATION
@@ -1469,6 +1482,7 @@ void
 ClientHttpRequest::initRequest(HttpRequest *aRequest)
 {
     assignRequest(aRequest);
+    aRequest->credentialForwardLease = CredentialForwarding::TheGuard().openLease();
     if (const auto csd = getConn()) {
         if (!csd->notes()->empty())
             request->notes()->appendNewOnly(csd->notes().getRaw());
@@ -1493,6 +1507,20 @@ void
 ClientHttpRequest::resetRequestXXX(HttpRequest *newRequest, const bool uriChanged)
 {
     assert(request != newRequest);
+    if (request->credentialForwardLease)
+        newRequest->credentialForwardLease = request->credentialForwardLease;
+    const bool requestHasCredentials =
+        request->header.has(Http::HdrType::AUTHORIZATION) ||
+        request->header.has(Http::HdrType::PROXY_AUTHORIZATION);
+    if (uriChanged && request->credentialForwardLease && requestHasCredentials) {
+        const auto decision = request->credentialForwardLease->noteRewrite(
+                                  credentialForwardAuthority(*request),
+                                  credentialForwardAuthority(*newRequest));
+        if (decision.action != CredentialForwarding::Action::Allow) {
+            debugs(85, DBG_IMPORTANT, "Credential forwarding guard changed route: reason=" <<
+                   decision.code);
+        }
+    }
     clearRequest();
     assignRequest(newRequest);
     xfree(uri);

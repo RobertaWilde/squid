@@ -22,6 +22,7 @@ libsecurity_la_SOURCES = \
 	CommunicationSecrets.cc \
 	CommunicationSecrets.h \
 	Context.h \
+	CredentialForwardingGuard.h \
 	EncryptorAnswer.cc \
 	EncryptorAnswer.h \
 	ErrorDetail.cc \

@@ -34,6 +34,7 @@
 #include "neighbors.h"
 #include "refresh.h"
 #include "RequestFlags.h"
+#include "security/CredentialForwardingGuard.h"
 #include "SquidConfig.h"
 #include "SquidMath.h"
 #include "Store.h"
@@ -1237,6 +1238,22 @@ clientReplyContext::buildReplyHeader()
         if (!http->requestSatisfactionMode())
 #endif
             reply->header.delById(Http::HdrType::PROXY_AUTHENTICATE);
+    }
+
+    if (const char *location = hdr->getStr(Http::HdrType::LOCATION)) {
+        const bool requestHasCredentials =
+            request->header.has(Http::HdrType::AUTHORIZATION) ||
+            request->header.has(Http::HdrType::PROXY_AUTHORIZATION);
+        if (requestHasCredentials) {
+            if (const auto lease = request->credentialForwardLease) {
+                const auto redirectDecision = lease->observeRedirect(location);
+                if (redirectDecision.action != CredentialForwarding::Action::Allow) {
+                    debugs(88, DBG_IMPORTANT,
+                           "Credential forwarding guard rejected redirect credential scope: reason=" <<
+                           redirectDecision.code);
+                }
+            }
+        }
     }
 
     reply->header.removeHopByHopEntries();

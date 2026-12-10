@@ -193,6 +193,7 @@ HttpRequest::clone() const
     copy->error = error;
 
     // XXX: what to do with copy->peer_login?
+    copy->credentialForwardLease = credentialForwardLease;
 
     copy->lastmod = lastmod;
     copy->etag = etag;

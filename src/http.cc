@@ -53,6 +53,7 @@
 #include "peer_proxy_negotiate_auth.h"
 #include "refresh.h"
 #include "RefreshPattern.h"
+#include "security/CredentialForwardingGuard.h"
 #include "rfc1738.h"
 #include "SquidConfig.h"
 #include "SquidMath.h"
@@ -1912,6 +1913,85 @@ httpFixupAuthentication(HttpRequest * request, const HttpHeader * hdr_in, HttpHe
     return;
 }
 
+static void
+httpEnforceCredentialForwarding(HttpHeader *hdr_out,
+                                 HttpRequest *request,
+                                 const CachePeer * const peer,
+                                 const Http::StateFlags &flags)
+{
+    using namespace CredentialForwarding;
+
+    Guard &guard = TheGuard();
+    const auto scheme = request->url.getScheme();
+    std::uint16_t defaultPort = 0;
+    if (const auto explicitPort = request->url.port())
+        defaultPort = *explicitPort;
+    else if (const auto schemePort = request->url.getScheme().defaultPort())
+        defaultPort = *schemePort;
+
+    const bool secure = (scheme == AnyP::PROTO_HTTPS);
+    const Authority owner(request->url.host(), defaultPort, secure);
+
+    RouteClass route = RouteClass::Direct;
+    Authority destination = owner;
+    bool configuredPeer = false;
+
+    if (peer != nullptr && flags.peering) {
+        configuredPeer = true;
+        destination = Authority(peer->host ? peer->host : "", peer->http_port);
+        if (flags.toOrigin)
+            route = RouteClass::OriginPeer;
+        else if (flags.tunneling)
+            route = RouteClass::ConnectTunnel;
+        else
+            route = RouteClass::ChainedProxy;
+    } else if (peer != nullptr) {
+        route = RouteClass::CacheProbe;
+        destination = Authority(peer->host ? peer->host : "", peer->http_port);
+    }
+
+    const bool explicitPolicyGrant = (request->peer_login != nullptr);
+    int removed = 0;
+    HttpHeaderPos pos = HttpHeaderInitPos;
+    HttpHeaderEntry *entry = nullptr;
+
+    while ((entry = hdr_out->getEntry(&pos)) != nullptr) {
+        HeaderKind kind = HeaderKind::None;
+        if (entry->id == Http::HdrType::AUTHORIZATION)
+            kind = HeaderKind::Authorization;
+        else if (entry->id == Http::HdrType::PROXY_AUTHORIZATION)
+            kind = HeaderKind::ProxyAuthorization;
+        else
+            continue;
+
+        ForwardingRequest decisionRequest;
+        decisionRequest.kind = kind;
+        decisionRequest.headerName = std::string_view(entry->name.rawContent(), entry->name.length());
+        if (entry->value.rawBuf() != nullptr)
+            decisionRequest.credential = std::string_view(entry->value.rawBuf(), entry->value.size());
+        decisionRequest.route = route;
+        decisionRequest.destination = destination;
+        decisionRequest.owner = owner;
+        decisionRequest.destinationIsConfiguredPeer = configuredPeer;
+        decisionRequest.explicitPolicyGrant = explicitPolicyGrant;
+
+        const Decision decision = request->credentialForwardLease ?
+            request->credentialForwardLease->authorize(decisionRequest) :
+            guard.evaluate(decisionRequest);
+
+        if (decision.action == Action::Allow)
+            continue;
+
+        debugs(11, DBG_IMPORTANT, "Credential forwarding guard removed " << entry->name <<
+               " for next hop " << (peer ? peer->name : request->url.host()) <<
+               " action=" << actionName(decision.action) << " reason=" << decision.code);
+        hdr_out->delAt(pos, removed);
+    }
+
+    if (removed > 0)
+        hdr_out->refreshMask();
+}
+
 /*
  * build request headers and append them to a given MemBuf
  * used by buildRequestPrefix()
@@ -2090,6 +2170,8 @@ HttpStateData::httpBuildRequestHeader(HttpRequest * request,
     httpHdrMangleList(hdr_out, request, al, ROR_REQUEST);
 
     strConnection.clean();
+
+    httpEnforceCredentialForwarding(hdr_out, request, peer, flags);
 }
 
 /// copies from-client Upgrade info into the given to-server header while

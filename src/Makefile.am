@@ -773,6 +773,13 @@ tests_testMath_LDADD = \
 	$(XTRA_LIBS)
 tests_testMath_LDFLAGS = $(LIBADD_DL)
 
+## Standalone tests for the credential forwarding guard; no CppUnit dependency.
+check_PROGRAMS += tests/testCredentialForwardingGuard
+tests_testCredentialForwardingGuard_SOURCES = \
+	tests/testCredentialForwardingGuard.cc
+tests_testCredentialForwardingGuard_LDADD = \
+	$(LIBPTHREADS)
+
 ## Tests of RandomUuid.h
 check_PROGRAMS += tests/testRandomUuid
 tests_testRandomUuid_SOURCES = \

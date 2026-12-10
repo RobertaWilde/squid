@@ -1,0 +1,17 @@
+{
+  "root": "/home/dev/feedback/uid76721",
+  "B": "/home/dev/feedback/uid76721",
+  "sha": "e6e9deb0e17794bfeac2c58b4460bd90240a54cb",
+  "wslDistro": "Ubuntu-26.04",
+  "source": {
+    "owner": "squid-cache",
+    "repo": "squid",
+    "sha": "e6e9deb0e17794bfeac2c58b4460bd90240a54cb"
+  },
+  "fork": {
+    "owner": "RobertaWilde",
+    "repo": "squid",
+    "cloneUrl": "https://github.com/RobertaWilde/squid.git"
+  },
+  "at": "2026-12-10T17:18:05.582Z"
+}

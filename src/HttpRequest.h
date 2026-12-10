@@ -19,6 +19,7 @@
 #include "MasterXaction.h"
 #include "Notes.h"
 #include "RequestFlags.h"
+#include "security/CredentialForwardingGuard.h"
 
 #if USE_AUTH
 #include "auth/UserRequest.h"
@@ -180,6 +181,8 @@ public:
     String extacl_log;      /* String to be used for access.log purposes */
 
     String extacl_message;  /* String to be used for error page purposes */
+
+    std::shared_ptr<CredentialForwarding::Lease> credentialForwardLease;
 
 #if FOLLOW_X_FORWARDED_FOR
     String x_forwarded_for_iterator; /* XXX a list of IP addresses */
