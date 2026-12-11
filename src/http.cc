@@ -58,6 +58,7 @@
 #include "SquidMath.h"
 #include "StatCounters.h"
 #include "Store.h"
+#include "SessionCacheWire.h"
 #include "StrList.h"
 #include "tools.h"
 #include "util.h"
@@ -365,7 +366,9 @@ HttpStateData::reusableReply(HttpStateData::ReuseDecision &decision)
 
         // RFC 2616 section 14.9.1 - MUST NOT cache any response with CC:private in a shared cache like Squid.
         // CC:private overrides CC:public when both are present in a response.
-        // TODO: add a shared/private cache configuration possibility.
+        // The session-cache feature provides that private namespace: a response
+        // to a request bound to a session credential is stored under a key scope
+        // unique to the session and is purged when the session logs out.
         if (rep->cache_control &&
                 rep->cache_control->hasPrivate() &&
                 !REFRESH_OVERRIDE(ignore_private)) {
@@ -374,8 +377,13 @@ HttpStateData::reusableReply(HttpStateData::ReuseDecision &decision)
              * successfully (ie, must revalidate AND these headers are prohibited on stale replies).
              * That is a bit tricky for squid right now so we avoid caching entirely.
              */
-            return decision.make(ReuseDecision::reuseNot,
-                                 "server reply Cache-Control:private");
+            if (Config.onoff.session_cache && !request->sessionCacheScope.isEmpty()) {
+                debugs(11, 3, "server reply Cache-Control:private is stored in the "
+                       "session-scoped cache namespace " << request->sessionCacheScope);
+            } else {
+                return decision.make(ReuseDecision::reuseNot,
+                                     "server reply Cache-Control:private");
+            }
         }
     }
 
@@ -414,6 +422,13 @@ HttpStateData::reusableReply(HttpStateData::ReuseDecision &decision)
             // HTTPbis pt6 section 3.2: a response CC:s-maxage is present
         } else if (rep->cache_control->hasSMaxAge()) {
             debugs(22, 3, "Authenticated but server reply Cache-Control:s-maxage");
+            mayStore = true;
+        } else if (Config.onoff.session_cache && !request->sessionCacheScope.isEmpty() &&
+                   rep->cache_control->hasPrivate()) {
+            // The response is explicitly private and the request is bound to
+            // one session's key namespace; caching it there is equivalent to a
+            // private cache and is invalidated with that session.
+            debugs(22, 3, "Authenticated session reply Cache-Control:private in session scope");
             mayStore = true;
         }
 
@@ -955,6 +970,20 @@ HttpStateData::haveParsedReplyHeaders()
     if (neighbors_do_private_keys && !sawDateGoBack)
         httpMaybeRemovePublic(entry, rep->sline.status());
 
+    // Session-cache consistency: a response to a request whose session was
+    // logged out or expired must not be stored at all. The response is still
+    // delivered to the client (typically a login page or 401); only caching
+    // is disabled, mirroring the cache-poisoning refusal path.
+    const bool sessionBlocked = request->sessionCacheLoggedOut;
+    if (sessionBlocked) {
+        debugs(11, DBG_IMPORTANT, "Session cache: refusing to store response for "
+               << entry->url() << " because the session is logged out/expired");
+        request->flags.cachable.veto();
+        entry->makePrivate(false);
+        if (Http::IsReforwardableStatus(rep->sline.status()))
+            EBIT_SET(entry->flags, ENTRY_FWD_HDR_WAIT);
+    }
+
     bool varyFailure = false;
     if (rep->header.has(Http::HdrType::VARY)
 #if X_ACCELERATOR_VARY
@@ -981,7 +1010,7 @@ HttpStateData::haveParsedReplyHeaders()
         }
     }
 
-    if (!varyFailure) {
+    if (!varyFailure && !sessionBlocked) {
         /*
          * If its not a reply that we will re-forward, then
          * allow the client to get it.
@@ -1022,6 +1051,12 @@ HttpStateData::haveParsedReplyHeaders()
         debugs(11, 3, "decided: " << decision);
     }
 
+    // Remember the published session-scoped key so a later logout can release
+    // exactly this entry (and its siblings) instead of leaving private content
+    // in the cache after the session ends.
+    if (!sessionBlocked)
+        SessionCacheWire::registerPublishedEntry(*request, *entry);
+
     if (!ignoreCacheControl) {
         if (rep->cache_control) {
             // We are required to revalidate on many conditions.
@@ -1039,7 +1074,12 @@ HttpStateData::haveParsedReplyHeaders()
             // CC:private (yes, these can sometimes be stored)
             const bool ccPrivate = rep->cache_control->hasPrivate();
 
-            if (ccNoCacheNoParams || ccPrivate)
+            // A CC:private response stored in a session-scoped key namespace is
+            // already isolated from other sessions and is released on logout; it
+            // follows ordinary freshness rules instead of forced revalidation.
+            const bool sessionScopedPrivate = ccPrivate && !request->sessionCacheScope.isEmpty();
+
+            if (ccNoCacheNoParams || (ccPrivate && !sessionScopedPrivate))
                 EBIT_SET(entry->flags, ENTRY_REVALIDATE_ALWAYS);
             else if (ccMustRevalidate || ccSMaxAge)
                 EBIT_SET(entry->flags, ENTRY_REVALIDATE_STALE);

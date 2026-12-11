@@ -221,6 +221,9 @@ squid_SOURCES = \
 	BodyPipe.h \
 	CacheDigest.cc \
 	CacheDigest.h \
+	SessionCacheGuard.h \
+	SessionCacheWire.cc \
+	SessionCacheWire.h \
 	CacheManager.h \
 	CachePeer.cc \
 	CachePeer.h \
@@ -772,6 +775,13 @@ tests_testMath_LDADD = \
 	$(COMPAT_LIB) \
 	$(XTRA_LIBS)
 tests_testMath_LDFLAGS = $(LIBADD_DL)
+
+## Standalone tests for the session-scoped cache policy core; no CppUnit dependency.
+check_PROGRAMS += tests/testSessionCacheGuard
+tests_testSessionCacheGuard_SOURCES = \
+	tests/testSessionCacheGuard.cc
+tests_testSessionCacheGuard_LDADD = \
+	$(LIBPTHREADS)
 
 ## Tests of RandomUuid.h
 check_PROGRAMS += tests/testRandomUuid

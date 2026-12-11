@@ -167,6 +167,19 @@ public:
     /// The variant second-stage cache key. Generated from Vary header pattern for this request.
     SBuf vary_headers;
 
+    /// Stable per-session cache-key scope derived from the request's session
+    /// credential (cookie/Bearer). Empty for anonymous requests; when non-empty
+    /// it is mixed into the public cache key so sessions never share entries.
+    SBuf sessionCacheScope;
+
+    /// Normalized session identifier backing sessionCacheScope; used to record
+    /// published entries for precise logout purges. Never logged directly.
+    SBuf sessionCacheId;
+
+    /// True when the request's session has an active logout/expiry tombstone;
+    /// such requests bypass cache lookup and must not repopulate the cache.
+    bool sessionCacheLoggedOut = false;
+
     char *peer_domain;      /* Configured peer forceddomain */
 
     String myportname; // Internal tag name= value from port this requests arrived in.

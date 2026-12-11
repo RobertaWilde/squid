@@ -125,6 +125,17 @@ storeKeyPublicByRequestMethod(HttpRequest * request, const HttpRequestMethod& me
     if (keyScope)
         SquidMD5Update(&M, &keyScope, sizeof(keyScope));
 
+    // Session-scoped private caching: requests bound to a session credential
+    // get a key namespace unique to that session. The fixed domain-separation
+    // prefix keeps this material distinguishable from the URL and Vary parts.
+    if (!request->sessionCacheScope.isEmpty()) {
+        static const char KeySessionPrefix[] = "|squid-session:";
+        SquidMD5Update(&M, (unsigned char *) KeySessionPrefix, sizeof(KeySessionPrefix) - 1);
+        SquidMD5Update(&M, (unsigned char *) request->sessionCacheScope.rawContent(),
+                       request->sessionCacheScope.length());
+        debugs(20, 3, "updating public key by session scope: " << request->sessionCacheScope);
+    }
+
     if (!request->vary_headers.isEmpty()) {
         SquidMD5Update(&M, request->vary_headers.rawContent(), request->vary_headers.length());
         debugs(20, 3, "updating public key by vary headers: " << request->vary_headers << " for: " << url);

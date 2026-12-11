@@ -1487,7 +1487,11 @@ clientReplyContext::identifyStoreObject()
     // XXX: The above text does not match the condition below. It might describe
     // the opposite condition, but the condition itself should be adjusted
     // (e.g., to honor flags.noCache in cache manager requests).
-    if (!r->flags.noCache || r->flags.internal) {
+    if (r->sessionCacheLoggedOut) {
+        // A logout/expiry tombstone for this session means any previously
+        // cached private content has been invalidated; never look it up.
+        identifyFoundObject(nullptr, "session logged out");
+    } else if (!r->flags.noCache || r->flags.internal) {
         const auto e = storeGetPublicByRequest(r);
         identifyFoundObject(e, storeLookupString(bool(e)));
     } else {

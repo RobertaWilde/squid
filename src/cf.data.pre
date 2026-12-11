@@ -7310,6 +7310,88 @@ DOC_START
 	or response to be rejected.
 DOC_END
 
+NAME: session_cache
+COMMENT: (on|off)
+TYPE: onoff
+LOC: Config.onoff.session_cache
+DEFAULT: on
+DOC_START
+	Bind cached private content to the client session that requested it
+	and invalidate that content when the session ends.
+
+	When enabled (the default), Squid derives a stable session scope from
+	the request session credential (the cookie named by
+	session_cache_cookie, or a Bearer Authorization token when no cookie
+	is present) and mixes that scope into the cache key. Consequently:
+
+	  - responses belonging to different sessions never share a cache
+	    entry, even for the same URL;
+	  - a response carrying Cache-Control: private to a session-bound
+	    request is stored in the session-private namespace instead of
+	    being refused entirely;
+	  - a request to session_cache_logout (or a request carrying a
+	    session whose logout/expiry tombstone is active) releases all
+	    entries recorded for that session and bypasses cache lookup;
+	  - sessions and their tracked entries expire after
+	    session_cache_ttl seconds and the registry is bounded by
+	    session_cache_max_sessions.
+
+	The response to every request is still delivered normally; only cache
+	storage and lookup are scoped. Anonymous requests (no session
+	credential) keep the traditional shared cache key, so ordinary
+	public content caching and hit rates are unchanged.
+
+	Set to "off" to restore the historical shared-cache behavior.
+DOC_END
+
+NAME: session_cache_cookie
+COMMENT: cookie-name
+TYPE: string
+LOC: Config.sessionCacheCookieName
+DEFAULT: SESSION
+DOC_START
+	Name of the cookie that carries the web session identifier used to
+	scope the private cache. Matching is case-sensitive. Requests without
+	this cookie (and without a Bearer Authorization token) are treated as
+	anonymous and use the shared cache key.
+DOC_END
+
+NAME: session_cache_logout
+COMMENT: uri-path
+TYPE: string
+LOC: Config.sessionCacheLogoutPath
+DEFAULT: /logout
+DOC_START
+	URI path (without query string) that signals session logout. A request
+	to this path carrying the session cookie/token marks the session as
+	logged out and releases every cached entry recorded for that session.
+	The path matches exactly or as a path-prefix boundary ("/logout" also
+	matches "/logout/anything").
+DOC_END
+
+NAME: session_cache_ttl
+COMMENT: seconds
+TYPE: int
+LOC: Config.sessionCacheTtlSeconds
+DEFAULT: 3600
+DOC_START
+	Sliding lifetime in seconds for tracked sessions and their logout
+	tombstones. Sessions idle longer than this are forgotten and their
+	tracked cache entries are released.
+DOC_END
+
+NAME: session_cache_max_sessions
+COMMENT: count
+TYPE: int
+LOC: Config.sessionCacheMaxSessions
+DEFAULT: 10000
+DOC_START
+	Maximum number of sessions tracked by the session cache registry. When
+	the limit is reached, the least recently used session is evicted and
+	its tracked entries are released. This bounds memory use in front of
+	many distinct clients.
+DOC_END
+
 NAME: collapsed_forwarding
 COMMENT: (on|off)
 TYPE: onoff

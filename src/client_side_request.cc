@@ -50,6 +50,7 @@
 #include "MemObject.h"
 #include "Parsing.h"
 #include "proxyp/Header.h"
+#include "SessionCacheWire.h"
 #include "redirect.h"
 #include "rfc1738.h"
 #include "sbuf/StringConvert.h"
@@ -1469,6 +1470,7 @@ void
 ClientHttpRequest::initRequest(HttpRequest *aRequest)
 {
     assignRequest(aRequest);
+    SessionCacheWire::applyToRequest(*aRequest);
     if (const auto csd = getConn()) {
         if (!csd->notes()->empty())
             request->notes()->appendNewOnly(csd->notes().getRaw());
@@ -1495,6 +1497,7 @@ ClientHttpRequest::resetRequestXXX(HttpRequest *newRequest, const bool uriChange
     assert(request != newRequest);
     clearRequest();
     assignRequest(newRequest);
+    SessionCacheWire::applyToRequest(*newRequest);
     xfree(uri);
     uri = SBufToCstring(request->effectiveRequestUri());
 

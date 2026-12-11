@@ -12,6 +12,8 @@ AM_CPPFLAGS += -I$(srcdir)
 
 EXTRA_DIST = \
 	$(srcdir)/squidconf/* \
+	$(srcdir)/session_cache/README \
+	$(srcdir)/session_cache/e2e_session_cache.py \
 	test-functionality.sh \
 	test-sources.sh \
 	test-squid-conf.sh \

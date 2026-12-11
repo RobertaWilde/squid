@@ -94,6 +94,9 @@ HttpRequest::init()
     peer_login = nullptr;      // not allocated/deallocated by this class
     peer_domain = nullptr;     // not allocated/deallocated by this class
     vary_headers = SBuf();
+    sessionCacheScope = SBuf();
+    sessionCacheId = SBuf();
+    sessionCacheLoggedOut = false;
     myportname = null_string;
     tag = null_string;
 #if USE_AUTH
@@ -197,6 +200,9 @@ HttpRequest::clone() const
     copy->lastmod = lastmod;
     copy->etag = etag;
     copy->vary_headers = vary_headers;
+    copy->sessionCacheScope = sessionCacheScope;
+    copy->sessionCacheId = sessionCacheId;
+    copy->sessionCacheLoggedOut = sessionCacheLoggedOut;
     // XXX: what to do with copy->peer_domain?
 
     copy->tag = tag;

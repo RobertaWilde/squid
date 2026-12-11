@@ -222,6 +222,10 @@ public:
     char *appendDomain;
     size_t appendDomainLen;
     char *pidFilename;
+    char *sessionCacheCookieName;
+    char *sessionCacheLogoutPath;
+    int sessionCacheTtlSeconds;
+    int sessionCacheMaxSessions;
     char *netdbFilename;
     char *mimeTablePathname;
     char *etcHostsPath;
@@ -321,6 +325,7 @@ public:
         int httpd_suppress_version_string;
         int global_internal_static;
         int collapsed_forwarding;
+        int session_cache;
 
 #if FOLLOW_X_FORWARDED_FOR
         int acl_uses_indirect_client;

@@ -1,0 +1,66 @@
+Session-scoped private cache tests
+==================================
+
+These tests cover the `session_cache` feature, which makes Squid bind cached
+private content to the client session that requested it and invalidate that
+content when the session ends.
+
+Invariants covered
+------------------
+
+  1. Cache privacy classification follows session state. Requests carrying the
+     configured session cookie (or a Bearer token fallback) are bound to a
+     stable per-session cache-key scope; anonymous requests keep the ordinary
+     shared key. A response with `Cache-Control: private` to a session-bound
+     request is stored in that session namespace.
+  2. After logout the session's tracked entries are released and a logout
+     tombstone makes later requests bypass lookup and storage. Entries of
+     other sessions use different key scopes and are unaffected.
+  3. Cache hits return the content the origin currently produces for the
+     session: distinct sessions never receive each other's bodies, and a
+     post-logout reopen fetches the origin's login-required response instead
+     of the stale private page.
+
+Files
+-----
+
+e2e_session_cache.py
+    End-to-end test that starts a real built squid in front of a local
+    session-aware Python origin (login / private dashboard / profile / logout)
+    and asserts the three invariants through real HTTP traffic and origin hit
+    counts. Run after building Squid:
+
+      python3 test-suite/session_cache/e2e_session_cache.py \
+          --squid ./src/squid --workdir /tmp/session-cache-e2e
+
+    Add `--session-cache off` to check the compatibility mode: public caching
+    still works, `Cache-Control: private` keeps the historical no-store
+    behavior, and no session-cache log markers are emitted.
+
+../../src/tests/testSessionCacheGuard.cc
+    Standalone C++ acceptance harness for the dependency-free policy core
+    (cookie/Bearer extraction, scope derivation, logout state machine, TTL
+    sweep, LRU bounding, disabled mode, and concurrent access). It is also
+    registered as `tests/testSessionCacheGuard` in src/Makefile.am:
+
+      make -C src tests/testSessionCacheGuard && ./src/tests/testSessionCacheGuard
+
+    Or compile it directly:
+
+      g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isrc \
+          src/tests/testSessionCacheGuard.cc -pthread -o /tmp/testSessionCacheGuard
+
+Configuration
+-------------
+
+The feature is enabled by default (`session_cache on`) and uses these
+directives (all documented in src/cf.data.pre / squid.conf.documented):
+
+  session_cache on|off
+  session_cache_cookie SESSION
+  session_cache_logout /logout
+  session_cache_ttl 3600
+  session_cache_max_sessions 10000
+
+The end-to-end script writes its own squid.conf and initializes a UFS cache
+directory with `squid -z`, so it does not touch the host Squid installation.
